@@ -1,0 +1,6 @@
+.venv/
+__pycache__/
+*.pyc
+crawl/cache/
+crawl/logs/
+.env
