@@ -14,6 +14,7 @@ finish to pick up new docs.
 """
 import argparse
 import glob
+import html
 import itertools
 import json
 import os
@@ -48,6 +49,13 @@ ON CONFLICT (source, source_id) DO UPDATE SET
     score = EXCLUDED.score,
     created_at = EXCLUDED.created_at
 """
+
+
+def clean_title(s: str) -> str:
+    s = html.unescape(s or "")
+    if "&" in s:
+        s = html.unescape(s)
+    return s.replace("\u00a0", " ").strip()
 
 
 def nbsp_clean(t: str) -> str:
@@ -126,16 +134,18 @@ def wikipedia_docs():
         body = clean_extract(d.get("body", ""))
         if not body:
             continue
+        title = clean_title(d.get("title", ""))
+        body = html.unescape(body)
         yield {
             "source": "wikipedia",
             "source_id": d["source_id"],
-            "title": d.get("title", "") or "",
+            "title": title,
             "body": body,
             "question_body": "",
             "answer_body": "",
             "intro": clamp(body, 1200),
             "url": d.get("url", ""),
-            "tags": [t.lower() for t in d.get("tags", [])][:20],
+            "tags": [html.unescape(t).lower() for t in d.get("tags", [])][:20],
             "score": 0,
             "created_at": now_utc(),
         }
@@ -174,16 +184,17 @@ def stackoverflow_docs():
             created = q.get("creation_date")
             created_at = (datetime.fromtimestamp(int(created), tz=timezone.utc)
                           if created else now_utc())
+            title = clean_title(q.get("title", ""))
             yield {
                 "source": "stackoverflow",
                 "source_id": qid,
-                "title": q.get("title", "") or "",
+                "title": title,
                 "body": f"{q_md}\n\nACCEPTED ANSWER\n\n{a_md}",
                 "question_body": clamp(q_md, 8000),
                 "answer_body": clamp(a_md, 12000),
                 "intro": "",
                 "url": q.get("link") or f"https://stackoverflow.com/questions/{qid}",
-                "tags": [t.lower() for t in q.get("tags", [])][:20],
+                "tags": [html.unescape(t).lower() for t in q.get("tags", [])][:20],
                 "score": int(q.get("score", 0)),
                 "created_at": created_at,
             }

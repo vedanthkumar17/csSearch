@@ -42,6 +42,126 @@ DELAY = 0.10       # polite pacing between requests (seconds)
 
 NAMESPACE_BLACKLIST = ("Wikipedia:", "Template:", "Draft:", "File:", "Portal:", "Help:", "Category:")
 
+FOUNDATIONAL_ARTICLES = [
+    # Core Languages & Runtimes
+    "Python (programming language)",
+    "C (programming language)",
+    "C++",
+    "Java (programming language)",
+    "JavaScript",
+    "Rust (programming language)",
+    "Go (programming language)",
+    "Compiler",
+    "Interpreter (computing)",
+    "Just-in-time compilation",
+    "Garbage collection (computer science)",
+
+    # Systems & Computer Architecture
+    "Operating system",
+    "Kernel (operating system)",
+    "Computer architecture",
+    "Central processing unit",
+    "Microarchitecture",
+    "Instruction set architecture",
+    "CPU cache",
+    "Computer memory",
+    "Virtual memory",
+    "Paging (operating systems)",
+    "Memory management",
+    "Thread (computing)",
+    "Process (computing)",
+    "Context switch",
+    "Interrupt",
+    "Mutual exclusion",
+    "Semaphore (programming)",
+    "Deadlock (computer science)",
+    "File system",
+    "Linux",
+    "Unix",
+
+    # Networking & Distributed Systems
+    "Computer network",
+    "Internet protocol suite",
+    "Transmission Control Protocol",
+    "Internet Protocol",
+    "User Datagram Protocol",
+    "Domain Name System",
+    "Hypertext Transfer Protocol",
+    "Client–server model",
+    "Distributed computing",
+
+    # Databases & Storage
+    "Database",
+    "Relational database",
+    "Database management system",
+    "SQL",
+    "ACID",
+    "B-tree",
+    "Database index",
+    "NoSQL",
+
+    # Algorithms & Data Structures
+    "Algorithm",
+    "Data structure",
+    "Binary search tree",
+    "Hash table",
+    "Graph (abstract data type)",
+    "Dijkstra's algorithm",
+    "Quicksort",
+    "Merge sort",
+    "Binary search algorithm",
+    "Dynamic programming",
+    "Time complexity",
+    "Big O notation",
+    "NP-completeness",
+    "Turing machine",
+
+    # Software Engineering & Concepts
+    "Object-oriented programming",
+    "Functional programming",
+    "Software engineering",
+    "Polymorphism (computer science)",
+    "Concurrency (computer science)",
+    "Asynchronous I/O",
+
+    # AI & Security
+    "Machine learning",
+    "Deep learning",
+    "Artificial neural network",
+    "Cryptography",
+    "Public-key cryptography",
+    "Computer security",
+]
+
+
+def sample_balanced_titles(titles_dict: dict, cap: int) -> list:
+    """Sample candidate titles evenly across initial characters (A-Z, digits, symbols)
+    to eliminate alphabetical truncation bias."""
+    buckets = {}
+    for title in titles_dict:
+        initial = title[0].upper() if title and title[0].isalpha() else "#"
+        buckets.setdefault(initial, []).append(title)
+
+    for b in buckets:
+        buckets[b].sort()
+
+    selected = []
+    bucket_keys = sorted(buckets.keys())
+    indices = {b: 0 for b in bucket_keys}
+
+    while len(selected) < cap:
+        added = 0
+        for b in bucket_keys:
+            if indices[b] < len(buckets[b]):
+                selected.append(buckets[b][indices[b]])
+                indices[b] += 1
+                added += 1
+                if len(selected) >= cap:
+                    break
+        if added == 0:
+            break
+    return selected
+
 
 def cache_path(url: str) -> str:
     h = hashlib.sha256(url.encode()).hexdigest()[:32]
@@ -167,21 +287,31 @@ def parse_args():
     ap = argparse.ArgumentParser()
     ap.add_argument("--slice", type=int, default=None, metavar="N",
                     help="small run: only N articles and a narrow category walk")
+    ap.add_argument("--foundational-only", action="store_true",
+                    help="only fetch and update the foundational CSE articles")
     return ap.parse_args()
 
 
 def main():
-    slice_n = parse_args().slice
-    if slice_n:
-        ARGS["cap"] = slice_n
-        ARGS["max_cats"] = max(30, slice_n // 15)
+    args = parse_args()
+    if args.slice:
+        ARGS["cap"] = args.slice
+        ARGS["max_cats"] = max(30, args.slice // 15)
 
     os.makedirs(os.path.join(CACHE_DIR, "raw"), exist_ok=True)
     client = httpx.Client(headers={"User-Agent": UA}, timeout=30, follow_redirects=True)
 
-    titles, _ = collect_categories_and_titles(client)
-    names = sorted(titles)[: ARGS["cap"]]
-    print(f"total unique candidate pages: {len(names)}", flush=True)
+    if args.foundational_only:
+        names = list(FOUNDATIONAL_ARTICLES)
+        titles = {t: ["foundational computer science"] for t in names}
+        print(f"foundational-only mode: fetching {len(names)} foundational CS articles", flush=True)
+    else:
+        titles, _ = collect_categories_and_titles(client)
+        # Ensure all foundational articles are included
+        for f in FOUNDATIONAL_ARTICLES:
+            titles.setdefault(f, ["foundational computer science"])
+        names = list(FOUNDATIONAL_ARTICLES) + [t for t in sample_balanced_titles(titles, ARGS["cap"]) if t not in set(FOUNDATIONAL_ARTICLES)]
+        print(f"total unique candidate pages: {len(names)}", flush=True)
 
     done = 0
     failed = []
@@ -205,7 +335,7 @@ def main():
                     failed.append(title)
         with lock:
             done += 1
-            if done % 250 == 0:
+            if done % 50 == 0 or done == len(names):
                 print(f"[{done}/{len(names)}] latest: {title} ({len(failed)} without extract)", flush=True)
         return ok
 
@@ -215,8 +345,18 @@ def main():
             pass
     print(f"extracts done: {done} processed, {len(failed)} without extract", flush=True)
 
-    # Build the combined metadata file consumed by db/load.py
+    # Build or update the combined metadata file consumed by db/load.py
+    out = os.path.join(CACHE_DIR, "meta.json")
     meta = {"source": "wikipedia", "count": 0, "docs": {}}
+    if os.path.exists(out):
+        try:
+            with open(out) as f:
+                existing = json.load(f)
+                if isinstance(existing, dict) and "docs" in existing:
+                    meta = existing
+        except Exception as e:
+            print(f"could not load existing meta.json ({e}); starting fresh", flush=True)
+
     for title in names:
         cpath = cache_path(extract_request_full(title, client))
         if not os.path.exists(cpath):
@@ -233,11 +373,10 @@ def main():
                 "source_id": pageid,
                 "title": article_title,
                 "url": f"https://en.wikipedia.org/wiki/{article_title.replace(' ', '_')}",
-                "tags": titles.get(title, []),
+                "tags": titles.get(title, ["computer science"]),
                 "body": ext,
             }
     meta["count"] = len(meta["docs"])
-    out = os.path.join(CACHE_DIR, "meta.json")
     with open(out, "w") as f:
         json.dump(meta, f)
     print(f"wrote {out} with {meta['count']} docs", flush=True)
