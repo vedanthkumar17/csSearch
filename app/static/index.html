@@ -1,102 +1,173 @@
 <!DOCTYPE html>
-<html lang="en" class="h-full">
+<html lang="en" class="h-full dark">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>cssearch — Computer Science Answer Engine</title>
 <script src="https://cdn.tailwindcss.com"></script>
-<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github.min.css">
-<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github-dark.min.css" media="(prefers-color-scheme: dark)">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github-dark.min.css">
 <script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
-<script>tailwind.config = { darkMode: 'class' }</script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/marked/12.0.2/marked.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/dompurify/3.1.5/purify.min.js"></script>
 <style>
-  html { scroll-behavior: smooth; }
-  .md h1, .md h2, .md h3, .md h4 { font-weight: 600; margin: 1em 0 .4em; line-height: 1.3; }
-  .md h1 { font-size: 1.25rem } .md h2 { font-size: 1.15rem } .md h3, .md h4 { font-size: 1rem }
-  .md p { margin: .55em 0; line-height: 1.65; }
-  .md pre { margin: .7em 0; border-radius: .6rem; overflow: auto; }
-  .md pre code { padding: .8rem; display: block; font-size: .8rem; line-height: 1.55; }
-  .md p code, .md li code, .md h4 code {
-    background: rgb(226 232 240 / .6); padding: .05em .35em; border-radius: .3rem; font-size: .85em; }
-  .dark .md p code, .dark .md li code, .dark .md h4 code { background: rgb(51 65 85 / .7); }
-  .md ul { margin: .4em 0 .4em 1.2em; list-style: disc; } .md ol { margin: .4em 0 .4em 1.4em; list-style: decimal; }
-  .md li { margin: .2em 0; line-height: 1.55; }
-  .md blockquote { border-left: 3px solid rgb(99 102 241 / .5); padding-left: .8em; color: rgb(100 116 139); margin: .6em 0; }
-  .clamp-6 { display: -webkit-box; -webkit-line-clamp: 6; -webkit-box-orient: vertical; overflow: hidden; }
-  .expanded .clamp-6 { -webkit-line-clamp: unset; }
+  html { scroll-behavior: smooth; background-color: #090909; color: #FFFFFF; }
+  body { background-color: #090909; }
+
+  /* Developer-tool Typography & Markdown Styling */
+  .md { color: #A1A1AA; }
+  .md h1, .md h2, .md h3, .md h4, .md h5, .md h6 { color: #FFFFFF; font-weight: 600; margin: 1.1em 0 0.4em; line-height: 1.35; }
+  .md h1 { font-size: 1.25rem; }
+  .md h2 { font-size: 1.12rem; border-bottom: 1px solid #292929; padding-bottom: 0.3em; }
+  .md h3 { font-size: 1.0rem; }
+  .md h4 { font-size: 0.92rem; }
+  .md p { margin: 0.55em 0; line-height: 1.65; }
+  .md pre {
+    background: #111111 !important;
+    border: 1px solid #292929;
+    border-radius: 0.5rem;
+    margin: 0.85em 0;
+    overflow-x: auto;
+    position: relative;
+  }
+  .md pre code {
+    background: transparent !important;
+    padding: 0.85rem;
+    display: block;
+    font-size: 0.82rem;
+    line-height: 1.55;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;
+  }
+  .md :not(pre) > code {
+    background: #111111;
+    border: 1px solid #292929;
+    color: #4ADE80;
+    padding: 0.1em 0.35em;
+    border-radius: 0.25rem;
+    font-size: 0.85em;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;
+  }
+  .md ul { margin: 0.4em 0 0.4em 1.3em; list-style-type: disc; }
+  .md ol { margin: 0.4em 0 0.4em 1.4em; list-style-type: decimal; }
+  .md li { margin: 0.25em 0; line-height: 1.6; }
+  .md a { color: #4ADE80; text-decoration: underline; text-underline-offset: 3px; }
+  .md a:hover { color: #FFFFFF; }
+  .md blockquote {
+    border-left: 2px solid #4ADE80;
+    padding-left: 0.9em;
+    color: #A1A1AA;
+    margin: 0.8em 0;
+    background: #111111/50;
+    font-style: normal;
+  }
+  .md table { width: 100%; border-collapse: collapse; margin: 0.9em 0; font-size: 0.85rem; }
+  .md th, .md td { border: 1px solid #292929; padding: 0.45em 0.65em; text-align: left; }
+  .md th { background: #111111; color: #FFFFFF; font-weight: 600; }
+  .md hr { border: 0; border-top: 1px solid #292929; margin: 1.2em 0; }
+
+  /* Clamping & Expansion */
+  .clamp-lines {
+    display: -webkit-box;
+    -webkit-line-clamp: 6;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+  }
+  .expanded .clamp-lines {
+    -webkit-line-clamp: unset;
+    display: block;
+  }
+
+  /* Custom Scrollbars */
+  ::-webkit-scrollbar { width: 8px; height: 8px; }
+  ::-webkit-scrollbar-track { background: #090909; }
+  ::-webkit-scrollbar-thumb { background: #292929; border-radius: 4px; }
+  ::-webkit-scrollbar-thumb:hover { background: #3f3f46; }
+
   input[type="search"]::-webkit-search-cancel-button { -webkit-appearance: none; }
-  ::-webkit-scrollbar { width: 10px; height: 10px } ::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 8px }
-  .dark ::-webkit-scrollbar-thumb { background: #334155 }
 </style>
 </head>
-<body class="h-full bg-gray-50 text-gray-900 dark:bg-slate-950 dark:text-slate-100">
+<body class="h-full bg-[#090909] text-[#FFFFFF] font-sans antialiased selection:bg-[#16A34A]/30 selection:text-[#FFFFFF]">
 <div class="min-h-full flex flex-col">
 
-  <!-- top bar: appears after first search -->
-  <header id="topbar" class="hidden sticky top-0 z-30 bg-gray-50/90 dark:bg-slate-950/90 backdrop-blur border-b border-gray-200 dark:border-slate-800">
-    <div class="max-w-3xl mx-auto flex items-center gap-3 px-4 py-3">
-      <button id="brand" class="font-extrabold text-lg tracking-tight whitespace-nowrap">cs<span class="text-indigo-600 dark:text-indigo-400">search</span></button>
+  <!-- Top bar: active after search -->
+  <header id="topbar" class="hidden sticky top-0 z-30 bg-[#090909]/95 backdrop-blur border-b border-[#292929]">
+    <div class="max-w-4xl mx-auto flex items-center gap-4 px-4 py-3">
+      <button id="brand" class="font-bold text-lg tracking-tight whitespace-nowrap text-[#FFFFFF] hover:opacity-85 transition" title="Return to home">
+        cs<span class="text-[#4ADE80]">search</span>
+      </button>
       <div class="relative flex-1">
-        <input id="input-top" type="text" placeholder="Search — get answers…"
-          class="w-full rounded-full border border-gray-300 dark:border-slate-700 bg-white dark:bg-slate-900 px-5 py-2.5 pr-12 text-sm shadow-sm outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/25 transition">
-        <kbd class="absolute right-3 top-1/2 -translate-y-1/2 text-[11px] text-gray-400 border border-gray-300 dark:border-slate-700 rounded px-1.5">/</kbd>
+        <input id="input-top" type="text" placeholder="Search Computer Science concepts, errors, algorithms…"
+          class="w-full rounded-lg border border-[#292929] bg-[#111111] px-4 py-2 pr-12 text-sm text-[#FFFFFF] placeholder-[#A1A1AA]/50 outline-none focus:border-[#4ADE80] focus:ring-1 focus:ring-[#4ADE80]/30 transition font-mono">
+        <kbd class="absolute right-3 top-1/2 -translate-y-1/2 text-[10px] font-mono text-[#A1A1AA] border border-[#292929] bg-[#141414] rounded px-1.5 py-0.5 pointer-events-none">/</kbd>
       </div>
-      <button id="theme-toggle" class="p-2 rounded-full hover:bg-gray-200 dark:hover:bg-slate-800" title="Toggle dark mode">🌙</button>
     </div>
-    <div class="max-w-3xl mx-auto px-4 pb-2 flex gap-2 flex-wrap text-xs items-center">
-      <span class="text-gray-400 dark:text-slate-500">source:</span>
-      <button data-src="" class="src-btn active">all</button>
-      <button data-src="wikipedia" class="src-btn">wikipedia</button>
-      <button data-src="stackoverflow" class="src-btn">stackoverflow</button>
+    <div class="max-w-4xl mx-auto px-4 pb-2.5 flex gap-2 flex-wrap text-xs items-center">
+      <span class="text-[#A1A1AA] font-mono text-[11px] uppercase tracking-wider mr-1">Source:</span>
+      <button data-src="" class="src-btn px-2.5 py-1 rounded-md text-xs font-mono border border-[#16A34A] bg-[#141414] text-[#4ADE80] active">all</button>
+      <button data-src="wikipedia" class="src-btn px-2.5 py-1 rounded-md text-xs font-mono border border-[#292929] bg-[#111111] text-[#A1A1AA] hover:text-[#FFFFFF] hover:border-[#4ADE80]/50 transition">wikipedia</button>
+      <button data-src="stackoverflow" class="src-btn px-2.5 py-1 rounded-md text-xs font-mono border border-[#292929] bg-[#111111] text-[#A1A1AA] hover:text-[#FFFFFF] hover:border-[#4ADE80]/50 transition">stackoverflow</button>
     </div>
   </header>
 
-  <!-- hero -->
-  <main id="hero" class="flex-1 flex flex-col items-center justify-center px-4 py-16">
-    <h1 class="text-5xl md:text-6xl font-extrabold tracking-tight mb-2">cs<span class="text-indigo-600 dark:text-indigo-400">search</span></h1>
-    <p class="text-gray-500 dark:text-slate-400 mb-8 text-center text-sm md:text-base">
-      Answers, not links — Wikipedia explanations &amp; accepted Stack Overflow answers for Computer Science
-    </p>
-    <div class="relative w-full max-w-2xl">
-      <input id="input-hero" type="text" placeholder='Try "what is deadlock" or "how to reverse a list in python"…'
-        class="w-full rounded-full border border-gray-300 dark:border-slate-700 bg-white dark:bg-slate-900 px-6 py-4 text-base md:text-lg shadow-md outline-none focus:border-indigo-500 focus:ring-4 focus:ring-indigo-500/25 transition">
+  <!-- Hero Home Section -->
+  <main id="hero" class="flex-1 flex flex-col items-center justify-center px-4 py-20 max-w-3xl mx-auto w-full">
+    <div class="text-center mb-8">
+      <h1 class="text-4xl md:text-5xl font-extrabold tracking-tight mb-3 text-[#FFFFFF]">
+        cs<span class="text-[#4ADE80]">search</span>
+      </h1>
+      <p class="text-[#A1A1AA] text-sm md:text-base max-w-xl mx-auto leading-relaxed">
+        Domain-specific answer engine for Computer Science &amp; Engineering. Encyclopedic concepts &amp; community-verified implementations.
+      </p>
     </div>
-    <div class="flex flex-wrap justify-center gap-2 mt-6 max-w-2xl">
-      <button class="chip" data-q="what is deadlock">what is deadlock</button>
-      <button class="chip" data-q="how to reverse a list in python">how to reverse a list in python</button>
-      <button class="chip" data-q="difference between process and thread">difference between process and thread</button>
-      <button class="chip" data-q="binary search tree">binary search tree</button>
-      <button class="chip" data-q="tcp handshake">tcp handshake</button>
-      <button class="chip" data-q="python gil">python gil</button>
+
+    <div class="relative w-full max-w-2xl mb-6">
+      <input id="input-hero" type="text" autofocus placeholder='Search "python", "deadlock", "how to reverse a list", "b-tree"…'
+        class="w-full rounded-xl border border-[#292929] bg-[#111111] px-5 py-3.5 text-base text-[#FFFFFF] placeholder-[#A1A1AA]/50 shadow-lg outline-none focus:border-[#4ADE80] focus:ring-2 focus:ring-[#4ADE80]/20 transition font-mono">
+      <kbd class="absolute right-4 top-1/2 -translate-y-1/2 text-xs font-mono text-[#A1A1AA] border border-[#292929] bg-[#141414] rounded px-2 py-0.5 pointer-events-none">↵ enter</kbd>
     </div>
-    <button id="theme-toggle-hero" class="mt-10 text-sm text-gray-400 hover:text-gray-600 dark:hover:text-slate-300">🌙 dark mode</button>
+
+    <div class="flex flex-wrap justify-center gap-2 max-w-2xl">
+      <button class="chip px-3 py-1 rounded-full text-xs font-mono border border-[#292929] bg-[#141414] text-[#A1A1AA] hover:text-[#4ADE80] hover:border-[#4ADE80]/50 transition" data-q="python">python</button>
+      <button class="chip px-3 py-1 rounded-full text-xs font-mono border border-[#292929] bg-[#141414] text-[#A1A1AA] hover:text-[#4ADE80] hover:border-[#4ADE80]/50 transition" data-q="deadlock">deadlock</button>
+      <button class="chip px-3 py-1 rounded-full text-xs font-mono border border-[#292929] bg-[#141414] text-[#A1A1AA] hover:text-[#4ADE80] hover:border-[#4ADE80]/50 transition" data-q="binary search tree">binary search tree</button>
+      <button class="chip px-3 py-1 rounded-full text-xs font-mono border border-[#292929] bg-[#141414] text-[#A1A1AA] hover:text-[#4ADE80] hover:border-[#4ADE80]/50 transition" data-q="operating system">operating system</button>
+      <button class="chip px-3 py-1 rounded-full text-xs font-mono border border-[#292929] bg-[#141414] text-[#A1A1AA] hover:text-[#4ADE80] hover:border-[#4ADE80]/50 transition" data-q="how to reverse a list in python">how to reverse a list in python</button>
+      <button class="chip px-3 py-1 rounded-full text-xs font-mono border border-[#292929] bg-[#141414] text-[#A1A1AA] hover:text-[#4ADE80] hover:border-[#4ADE80]/50 transition" data-q="computer architecture">computer architecture</button>
+    </div>
   </main>
 
-  <!-- results -->
+  <!-- Results Section -->
   <section id="results-wrap" class="hidden flex-1 w-full">
-    <div class="max-w-3xl mx-auto px-4 pb-20 pt-4">
-      <div id="stats" class="text-xs text-gray-500 dark:text-slate-400 mb-4"></div>
+    <div class="max-w-4xl mx-auto px-4 pb-20 pt-4">
+      <div id="stats" class="text-xs font-mono text-[#A1A1AA] mb-4"></div>
       <div id="skeletons" class="space-y-4" aria-hidden="true"></div>
+      
+      <!-- Highlighted Best Answer Card -->
       <div id="answer-card" class="hidden"></div>
-      <div id="empty" class="hidden text-center py-16">
-        <div class="text-4xl mb-3">🤔</div>
-        <p class="font-semibold mb-1">Nothing found for this one</p>
-        <p class="text-sm text-gray-500 dark:text-slate-400 mb-6">Try one of these:</p>
+
+      <!-- Empty State -->
+      <div id="empty" class="hidden text-center py-16 border border-[#292929] rounded-xl bg-[#141414] my-6">
+        <p class="font-semibold text-base mb-1 text-[#FFFFFF]">No matching CSE documents found</p>
+        <p class="text-sm text-[#A1A1AA] mb-6">Try searching for a foundational concept or standard problem:</p>
         <div class="flex flex-wrap justify-center gap-2">
-          <button class="chip" data-q="what is a hash table">what is a hash table</button>
-          <button class="chip" data-q="what is deadlock">what is deadlock</button>
-          <button class="chip" data-q="python gil">python gil</button>
-          <button class="chip" data-q="difference between tcp and udp">difference between tcp and udp</button>
+          <button class="chip px-3 py-1 rounded-full text-xs font-mono border border-[#292929] bg-[#111111] text-[#A1A1AA] hover:text-[#4ADE80] hover:border-[#4ADE80]/50 transition" data-q="hash table">hash table</button>
+          <button class="chip px-3 py-1 rounded-full text-xs font-mono border border-[#292929] bg-[#111111] text-[#A1A1AA] hover:text-[#4ADE80] hover:border-[#4ADE80]/50 transition" data-q="deadlock">deadlock</button>
+          <button class="chip px-3 py-1 rounded-full text-xs font-mono border border-[#292929] bg-[#111111] text-[#A1A1AA] hover:text-[#4ADE80] hover:border-[#4ADE80]/50 transition" data-q="virtual memory">virtual memory</button>
+          <button class="chip px-3 py-1 rounded-full text-xs font-mono border border-[#292929] bg-[#111111] text-[#A1A1AA] hover:text-[#4ADE80] hover:border-[#4ADE80]/50 transition" data-q="dijkstra's algorithm">dijkstra's algorithm</button>
         </div>
       </div>
+
+      <!-- Ranked Search Results -->
       <div id="results" class="space-y-4"></div>
-      <div class="flex justify-center items-center gap-2 mt-8">
-        <button id="prev" class="pg-btn">‹ prev</button>
-        <span id="pageinfo" class="text-xs text-gray-500 dark:text-slate-400 px-3"></span>
-        <button id="next" class="pg-btn">next ›</button>
+
+      <!-- Pagination -->
+      <div id="pagination-wrap" class="hidden flex justify-center items-center gap-3 mt-10">
+        <button id="prev" class="px-3 py-1.5 rounded-lg border border-[#292929] bg-[#111111] text-xs font-mono text-[#A1A1AA] hover:text-[#FFFFFF] hover:border-[#4ADE80] disabled:opacity-30 disabled:pointer-events-none transition">‹ prev</button>
+        <span id="pageinfo" class="text-xs font-mono text-[#A1A1AA] px-2"></span>
+        <button id="next" class="px-3 py-1.5 rounded-lg border border-[#292929] bg-[#111111] text-xs font-mono text-[#A1A1AA] hover:text-[#FFFFFF] hover:border-[#4ADE80] disabled:opacity-30 disabled:pointer-events-none transition">next ›</button>
       </div>
     </div>
   </section>
+
 </div>
 
 <script>
@@ -106,103 +177,93 @@ let state = { q: "", page: 1, source: "", started: false };
 let debounceTimer = null, lastReq = 0;
 const PAGE_SIZE = 10;
 
-/* ---------------- theme ---------------- */
-const themeBtns = [$('theme-toggle'), $('theme-toggle-hero')];
-function applyTheme(dark) {
-  document.documentElement.classList.toggle('dark', dark);
-  themeBtns.forEach(b => b.textContent = dark ? "☀️" : "🌙");
-}
-applyTheme(window.matchMedia('(prefers-color-scheme: dark)').matches);
-themeBtns.forEach(b => b.addEventListener('click', () => applyTheme(document.documentElement.classList.toggle('dark'))));
+// Configure marked with GFM support
+marked.use({
+  breaks: true,
+  gfm: true
+});
 
-/* ---------------- utils ---------------- */
 const debounce = (fn, ms) => { clearTimeout(debounceTimer); debounceTimer = setTimeout(fn, ms); };
 const esc = (s = "") => { const d = document.createElement('div'); d.textContent = s; return d.innerHTML; };
 
-function renderMd(text) {
-  const t = esc(text || "");
-  const parts = t.split(/```([a-zA-Z0-9+\-#.]*)\n?/); // chunks: [text, lang1, code1, lang2, code2...]
-  let html = "";
-  html += mdInline(parts[0]);
-  for (let i = 1; i < parts.length; i += 2) {
-    const lang = parts[i] || "", code = parts[i + 1] || "";
-    const langClass = lang ? ` class="language-${esc(lang)}"` : "";
-    const langLabel = lang ? `<div class="text-[10px] uppercase tracking-wide text-gray-400 px-3 pt-2 dark:text-slate-500">${esc(lang)}</div>` : "";
-    html += `${langLabel}<div class="relative group"><pre><code${langClass}>${esc(code.endsWith("\n") ? code.slice(0, -1) : code)}</code></pre>
-    <button class="copy-btn absolute top-2 right-2 text-[11px] px-2 py-0.5 rounded bg-white/80 dark:bg-slate-800/80 border border-gray-200 dark:border-slate-700 opacity-70 hover:opacity-100">copy</button></div>`;
-  }
-  return html;
-}
-
-const WIKI_ARTIFACTS = [
-  // wiki markup leftovers inside plain-text extracts
-  { re: /\[citation needed\]/gi, to: "" },
-  { re: /\[(?:edit|source|disambiguation needed)\]/gi, to: "" },
-  { re: /\[\d+\]/g, to: "" },
-  { re: /\[(?:[a-z]+ ?)?needed\]/gi, to: "" },
-];
-
-function wikiTitle(line) {
-  // "== Heading ==" -> h2, "=== Subheading ===" -> h3, "==== ... ====" -> h4
-  const m = line.match(/^(={2,6})\s*(.+?)\s*={2,6}$/);
-  if (!m) return null;
-  const lvl = Math.min(m[1].length - 1, 4);
-  return `<h${lvl}>${m[2].replace(/\\'/g, "'")}</h${lvl}>`;
-}
-
-function mdInline(text) {
-  if (!text) return "";
-  let html = "", paraLines = [];
-  const flush = () => {
-    if (paraLines.length) {
-      const p = paraLines.join("<br>");
-      html += `<p>${p}</p>`;
-      paraLines = [];
-    }
-  };
-  for (const rawLine of text.split("\n")) {
-    let line = rawLine.trim();
-    if (!line) { flush(); continue; }
-    const h = wikiTitle(line);
-    if (h) { flush(); html += h; continue; }
-    WIKI_ARTIFACTS.forEach(({ re, to }) => { line = line.replace(re, to); });
-    if (!line.trim()) { flush(); continue; }
-    line = line
-      .replace(/'''([^']+?)'''/g, "<strong>$1</strong>")
-      .replace(/''([^']+?)''/g, "<em>$1</em>");
-    if (/^[-*•] /.test(line.trim())) { paraLines.push(line.replace(/^[-*•] /, "•  ")); }
-    else { paraLines.push(line); }
-  }
-  flush();
-  // inline code (content is already escaped, safe to tag)
-  return html.replace(/`([^`\n]+)`/g, (m, code) => `<code>${code}</code>`);
-}
-
-/* code copy buttons (event delegation) */
-document.addEventListener('click', async (e) => {
-  const b = e.target.closest('.copy-btn');
-  if (!b) return;
-  const code = b.parentElement.querySelector('pre code').textContent;
+// Secure Markdown Renderer with DOMPurify sanitization and link validation
+function renderMarkdown(rawText) {
+  if (!rawText) return "";
   try {
-    await navigator.clipboard.writeText(code);
-    b.textContent = "copied!"; setTimeout(() => (b.textContent = "copy"), 1200);
-  } catch { b.textContent = "ctrl+c"; }
-});
-
-/* ---------------- footer ---------------- */
-function footer(r) {
-  const tags = (r.tags || []).slice(0, 8).map(t => `<span class="tagchip">#${esc(t)}</span>`).join("");
-  const score = r.source === "stackoverflow" && r.score
-    ? `<span class="text-amber-600 dark:text-amber-400 font-semibold">▲ ${r.score}</span> · ` : "";
-  return `<div class="mt-3 pt-2.5 border-t border-gray-100 dark:border-slate-800 flex flex-wrap items-center gap-x-2 gap-y-1 text-[11px] text-gray-400 dark:text-slate-500">
-    <span class="font-semibold ${r.source === "wikipedia" ? "text-blue-600/80 dark:text-blue-300/90" : "text-orange-600/80 dark:text-orange-300/90"}">${esc(r.source)}</span>
-    · ${score}${tags ? tags + " · " : ""}
-    CC BY-SA ·
-    <a href="${esc(r.url)}" target="_blank" rel="noopener" class="underline decoration-dotted hover:text-indigo-500">original ↗</a>
-  </div>`;
+    const rawHtml = marked.parse(rawText);
+    return DOMPurify.sanitize(rawHtml, {
+      ALLOWED_TAGS: [
+        'p', 'b', 'i', 'em', 'strong', 'a', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6',
+        'pre', 'code', 'ul', 'ol', 'li', 'blockquote', 'hr', 'table', 'thead', 'tbody',
+        'tr', 'th', 'td', 'br', 'span', 'div'
+      ],
+      ALLOWED_ATTR: ['href', 'title', 'target', 'rel', 'class'],
+      ALLOWED_URI_REGEXP: /^(?:(?:https?|mailto):|[^a-z]|[a-z+.\-]+(?:[^a-z+.\-:]|$))/i
+    });
+  } catch (err) {
+    console.error('[cssearch] markdown render error:', err);
+    return `<p>${esc(rawText)}</p>`;
+  }
 }
 
-/* ---------------- search ---------------- */
+// Attach syntax highlighting and copy buttons to code blocks
+function enhanceCodeBlocks(container) {
+  container.querySelectorAll('pre code').forEach(el => {
+    try { hljs.highlightElement(el); } catch (e) {}
+  });
+
+  container.querySelectorAll('pre').forEach(pre => {
+    if (pre.querySelector('.copy-btn')) return;
+    const btn = document.createElement('button');
+    btn.className = 'copy-btn absolute top-2 right-2 text-[11px] font-mono px-2 py-0.5 rounded bg-[#141414] border border-[#292929] text-[#A1A1AA] hover:text-[#FFFFFF] hover:border-[#4ADE80] transition';
+    btn.textContent = 'copy';
+    btn.type = 'button';
+    btn.addEventListener('click', async (e) => {
+      e.stopPropagation();
+      const code = pre.querySelector('code')?.textContent || pre.textContent;
+      try {
+        await navigator.clipboard.writeText(code);
+        btn.textContent = 'copied!';
+        btn.classList.add('text-[#4ADE80]', 'border-[#4ADE80]');
+        setTimeout(() => {
+          btn.textContent = 'copy';
+          btn.classList.remove('text-[#4ADE80]', 'border-[#4ADE80]');
+        }, 1400);
+      } catch {
+        btn.textContent = 'ctrl+c';
+      }
+    });
+    pre.style.position = 'relative';
+    pre.appendChild(btn);
+  });
+}
+
+function footer(r) {
+  const tags = (r.tags || []).slice(0, 6).map(t => 
+    `<span class="px-2 py-0.5 rounded text-[11px] font-mono bg-[#111111] border border-[#292929] text-[#A1A1AA]">#${esc(t)}</span>`
+  ).join(" ");
+
+  const scoreBadge = (r.source === "stackoverflow" && r.score)
+    ? `<span class="text-[#4ADE80] font-mono font-semibold">▲ ${r.score}</span> · ` : "";
+
+  const srcBadge = r.source === "wikipedia" 
+    ? `<span class="text-[#FFFFFF] font-mono font-semibold uppercase text-[10px] tracking-wider px-1.5 py-0.5 rounded bg-[#292929]">wikipedia</span>`
+    : `<span class="text-[#FFFFFF] font-mono font-semibold uppercase text-[10px] tracking-wider px-1.5 py-0.5 rounded bg-[#292929]">stackoverflow</span>`;
+
+  return `
+    <div class="mt-4 pt-3 border-t border-[#292929] flex flex-wrap items-center justify-between gap-y-2 text-xs text-[#A1A1AA]">
+      <div class="flex items-center gap-2 flex-wrap">
+        ${srcBadge}
+        ${scoreBadge ? `<span>${scoreBadge}</span>` : ""}
+        ${tags ? `<div class="flex items-center gap-1.5 flex-wrap">${tags}</div>` : ""}
+      </div>
+      <div class="flex items-center gap-2 text-[11px] font-mono">
+        <a href="${esc(r.url)}" target="_blank" rel="noopener noreferrer" class="hover:text-[#4ADE80] underline transition">source ↗</a>
+      </div>
+    </div>`;
+}
+
+// Search Execution
 async function runSearch() {
   const q = state.q.trim();
   if (!q) return;
@@ -215,23 +276,17 @@ async function runSearch() {
     url.searchParams.set('q', q);
     url.searchParams.set('page', state.page);
     if (state.source) url.searchParams.set('source', state.source);
+    
     const res = await fetch(url);
-    console.log('[cssearch] HTTP', res.status);
-    if (!res.ok) {
-      const body = await res.text();
-      console.error('[cssearch] error body:', body);
-      throw new Error(`HTTP ${res.status}`);
-    }
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
     const data = await res.json();
-    console.log('[cssearch] response:', data);
     if (myReq !== lastReq) return;
     hideSkeletons();
     paint(data, q);
   } catch (err) {
     if (myReq !== lastReq) return;
-    console.error('[cssearch] search failed:', err);
     hideSkeletons();
-    $('stats').innerHTML = `<span class="text-red-500">Search failed: ${esc(err.message)}. Check the console (F12) or try again.</span>`;
+    $('stats').innerHTML = `<span class="text-red-400 font-mono">Search failed: ${esc(err.message)}. Check console or server connection.</span>`;
   }
 }
 
@@ -245,94 +300,113 @@ function switchToResults() {
   $('results-wrap').classList.remove('hidden');
 }
 
+function resetToHero() {
+  state.started = false;
+  state.q = "";
+  inputHero.value = "";
+  inputTop.value = "";
+  $('topbar').classList.add('hidden');
+  $('results-wrap').classList.add('hidden');
+  $('hero').classList.remove('hidden');
+  inputHero.focus();
+}
+
 function showSkeletons(q) {
   $('answer-card').classList.add('hidden');
   $('results').innerHTML = '';
   $('empty').classList.add('hidden');
-  $('stats').innerHTML = `Searching <i>${esc(q)}</i>…`;
-  $('skeletons').innerHTML = [0, 1, 2, 3].map(() => `
-    <div class="rounded-2xl border border-gray-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 animate-pulse">
-      <div class="h-3 w-1/2 bg-gray-200 dark:bg-slate-700 rounded mb-3"></div>
-      <div class="h-3 w-full bg-gray-200 dark:bg-slate-700 rounded mb-2"></div>
-      <div class="h-3 w-5/6 bg-gray-200 dark:bg-slate-700 rounded mb-4"></div>
-      <div class="h-20 w-full bg-gray-100 dark:bg-slate-800 rounded"></div>
+  $('pagination-wrap').classList.add('hidden');
+  $('stats').innerHTML = `Searching for <span class="text-[#FFFFFF]">"${esc(q)}"</span>…`;
+  $('skeletons').innerHTML = [0, 1, 2].map(() => `
+    <div class="rounded-xl border border-[#292929] bg-[#141414] p-5 animate-pulse">
+      <div class="h-4 w-1/3 bg-[#292929] rounded mb-4"></div>
+      <div class="h-3 w-full bg-[#1e1e1e] rounded mb-2"></div>
+      <div class="h-3 w-5/6 bg-[#1e1e1e] rounded mb-2"></div>
+      <div class="h-3 w-2/3 bg-[#1e1e1e] rounded mb-4"></div>
+      <div class="h-3 w-1/4 bg-[#292929] rounded"></div>
     </div>`).join("");
 }
+
 function hideSkeletons() { $('skeletons').innerHTML = ""; }
 
-/* ---------------- paint ---------------- */
 function paint(data, q) {
   window.scrollTo({ top: 0, behavior: "instant" });
   const total = data.total ?? 0;
-  const why = { and: "exact match", or: "expanded match", corrected: "typo-corrected match", trigram: "fuzzy match (typo)" }[data.mode] || "";
-  $('stats').innerHTML = `${total.toLocaleString()} result${total === 1 ? "" : "s"} for <i>${esc(q)}</i>
-    · ${esc(why)}${data.preferred ? ` · answering from <b>${esc(data.preferred)}</b>` : ""}`;
+  const why = { and: "exact match", or: "expanded match", corrected: "typo-corrected match", trigram: "fuzzy match" }[data.mode] || "match";
+  $('stats').innerHTML = `${total.toLocaleString()} result${total === 1 ? "" : "s"} for <span class="text-[#FFFFFF]">"${esc(q)}"</span> · <span class="text-[#4ADE80]">${esc(why)}</span>${data.preferred ? ` · answering from <span class="text-[#FFFFFF]">${esc(data.preferred)}</span>` : ""}`;
 
+  // 1. Highlighted Best Answer Card
   const ans = data.best_answer;
-  $('answer-card').classList.toggle('hidden', !ans);
+  const ansContainer = $('answer-card');
+  ansContainer.classList.toggle('hidden', !ans);
   if (ans) {
-    $("answer-card").innerHTML = `
-      <article class="rounded-2xl border border-indigo-200 dark:border-indigo-900 bg-white dark:bg-slate-900 shadow-lg overflow-hidden mb-6">
-        <div class="px-5 py-3 bg-indigo-50/80 dark:bg-indigo-950/40 border-b border-indigo-100 dark:border-indigo-900 flex items-center justify-between flex-wrap gap-2">
-          <div class="flex items-center gap-2 text-xs">
-            <span class="text-[11px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full ${ans.source === "wikipedia" ? "bg-blue-600 text-white" : "bg-orange-500 text-white"}">answer</span>
-            <span class="text-gray-500 dark:text-slate-400">${esc(ans.title)}</span>
+    ansContainer.innerHTML = `
+      <article class="rounded-xl border border-[#292929] border-l-4 border-l-[#4ADE80] bg-[#141414] p-6 shadow-sm mb-6">
+        <div class="flex items-center justify-between gap-2 mb-3">
+          <div class="flex items-center gap-2">
+            <span class="text-[10px] font-mono font-bold tracking-wider uppercase px-2 py-0.5 rounded bg-[#16A34A]/20 text-[#4ADE80] border border-[#16A34A]/40">Answer</span>
+            <span class="text-xs font-mono text-[#A1A1AA] uppercase">${esc(ans.source)}</span>
           </div>
-          <a href="${esc(ans.url)}" target="_blank" rel="noopener" class="text-[11px] text-gray-400 hover:text-indigo-500">original ↗</a>
+          <a href="${esc(ans.url)}" target="_blank" rel="noopener noreferrer" class="text-xs font-mono text-[#A1A1AA] hover:text-[#4ADE80] transition">original ↗</a>
         </div>
-        <div class="px-5 py-4 md" id="answer-content"></div>
+        <h2 class="text-lg font-semibold text-[#FFFFFF] mb-3 leading-snug">
+          <a href="${esc(ans.url)}" target="_blank" rel="noopener noreferrer" class="hover:text-[#4ADE80] transition-colors">${esc(ans.title)}</a>
+        </h2>
+        <div class="md text-sm text-[#A1A1AA] leading-relaxed" id="answer-content"></div>
         ${footer(ans)}
       </article>`;
-    const c = $('answer-card').querySelector('#answer-content');
-    c.innerHTML = renderMd(ans.content);
-    c.querySelectorAll('pre code').forEach(el => { try { hljs.highlightElement(el); } catch {} });
+    
+    const ansContent = ansContainer.querySelector('#answer-content');
+    ansContent.innerHTML = renderMarkdown(ans.content);
+    enhanceCodeBlocks(ansContent);
   }
 
+  // 2. Search Results List with Visible Titles
   const results = data.results || [];
-  $('empty').classList.toggle('hidden', results.length > 0);
+  $('empty').classList.toggle('hidden', results.length > 0 || !!ans);
+  
   $('results').innerHTML = results.map((r, i) => `
-    <article class="card rounded-2xl border border-gray-200 dark:border-slate-800 bg-white dark:bg-slate-900 overflow-hidden hover:border-indigo-300 dark:hover:border-indigo-700 transition">
-      <div class="px-5 py-4">
-        <div class="md clamp-6" data-bd="${i}"></div>
-        <button class="text-[11px] text-indigo-500 hover:underline mt-1 expand-btn">show more</button>
-        ${footer(r)}
-      </div>
+    <article class="result-card rounded-xl border border-[#292929] bg-[#141414] p-5 hover:border-[#4ADE80]/40 transition">
+      <h3 class="text-base font-semibold text-[#FFFFFF] mb-2 leading-snug">
+        <a href="${esc(r.url)}" target="_blank" rel="noopener noreferrer" class="hover:text-[#4ADE80] transition-colors">${esc(r.title)}</a>
+      </h3>
+      <div class="md text-sm text-[#A1A1AA] leading-relaxed clamp-lines" data-bd="${i}"></div>
+      <button type="button" class="expand-btn text-xs font-mono text-[#4ADE80] hover:underline mt-2 inline-flex items-center gap-1 cursor-pointer">Show more ↓</button>
+      ${footer(r)}
     </article>`).join("");
 
   results.forEach((r, i) => {
-    const bob = $('results').querySelector(`[data-bd="${i}"]`);
-    bob.innerHTML = renderMd(r.content);
-    bob.querySelectorAll('pre code').forEach(el => { try { hljs.highlightElement(el); } catch {} });
+    const el = $('results').querySelector(`[data-bd="${i}"]`);
+    if (el) {
+      el.innerHTML = renderMarkdown(r.content);
+      enhanceCodeBlocks(el);
+    }
   });
 
-  // pagination
-  const last = Math.max(1, Math.min(50, Math.ceil(results.length ? total / PAGE_SIZE : 1)));
-  $('pageinfo').textContent = results.length ? `page ${data.page} / ${last}` : "";
-  $('prev').disabled = (data.page || 1) <= 1;
-  $('next').disabled = (data.page || 1) >= last || results.length < PAGE_SIZE;
-}
-
-function toggleCard(card) {
-  const btn = card.querySelector('.expand-btn');
-  if (card.classList.toggle('expanded')) {
-    btn.textContent = 'show less';
-    card.querySelector('.md').classList.remove('clamp-6');
-  } else {
-    btn.textContent = 'show more';
-    card.querySelector('.md').classList.add('clamp-6');
-    window.scrollTo({ top: card.getBoundingClientRect().top + window.scrollY - 70, behavior: 'smooth' });
+  // 3. Pagination Controls
+  const hasResults = results.length > 0;
+  $('pagination-wrap').classList.toggle('hidden', !hasResults);
+  if (hasResults) {
+    const last = Math.max(1, Math.min(50, Math.ceil(total / PAGE_SIZE)));
+    $('pageinfo').textContent = `page ${data.page} of ${last}`;
+    $('prev').disabled = (data.page || 1) <= 1;
+    $('next').disabled = (data.page || 1) >= last || results.length < PAGE_SIZE;
   }
 }
 
-// expand toggles + click-toggle via delegation; links and copy buttons excluded
+// Toggle card expansion ONLY from the Show more button
 document.addEventListener('click', (e) => {
-  if (e.target.closest('a') || e.target.closest('.copy-btn')) return;
-  const card = e.target.closest('.card');
-  if (card) toggleCard(card);
+  const btn = e.target.closest('.expand-btn');
+  if (!btn) return;
+  e.preventDefault();
+  e.stopPropagation();
+  const card = btn.closest('.result-card');
+  if (!card) return;
+  const isExpanded = card.classList.toggle('expanded');
+  btn.textContent = isExpanded ? 'Show less ↑' : 'Show more ↓';
 });
 
-/* ---------------- input wiring ---------------- */
-// Single entry point for every search (Enter, debounce-type, chips, brand).
+// Single entry point for search submission
 function doSearch(q) {
   q = (q || "").trim();
   if (!q) return;
@@ -344,7 +418,7 @@ function doSearch(q) {
   runSearch();
 }
 
-// Search-as-you-type (debounced) for both boxes.
+// Debounced typing handler
 function wireTyping(input) {
   input.addEventListener('input', () => {
     debounce(() => { state.q = input.value; state.page = 1; runSearch(); }, 350);
@@ -353,7 +427,7 @@ function wireTyping(input) {
 wireTyping(inputHero);
 wireTyping(inputTop);
 
-// Enter key submits immediately through the same doSearch() path.
+// Enter key handler
 function wireEnter(input) {
   input.addEventListener('keydown', (e) => {
     if (e.key === 'Enter') {
@@ -365,44 +439,41 @@ function wireEnter(input) {
 wireEnter(inputHero);
 wireEnter(inputTop);
 
-$("brand").addEventListener('click', () => { inputTop.focus(); inputTop.select(); });
+// Brand click navigates home
+$('brand').addEventListener('click', resetToHero);
 
-// "/" focuses search
+// Keyboard navigation
 document.addEventListener('keydown', (e) => {
   if (e.key === '/' && !['INPUT', 'TEXTAREA'].includes(document.activeElement.tagName)) {
     e.preventDefault();
     (state.started ? inputTop : inputHero).focus();
   }
+  if (e.key === 'Escape') {
+    if (state.started) {
+      inputTop.blur();
+    }
+  }
 });
 
-// chips
+// Query chips
 document.querySelectorAll('.chip').forEach(b => b.addEventListener('click', () => doSearch(b.dataset.q)));
 
-// source filter buttons
+// Source filter buttons
 document.querySelectorAll('.src-btn').forEach(b => b.addEventListener('click', () => {
-  document.querySelectorAll('.src-btn').forEach(x => x.classList.remove('active'));
-  b.classList.add('active');
-  state.source = b.dataset.src; state.page = 1;
+  document.querySelectorAll('.src-btn').forEach(x => {
+    x.classList.remove('active', 'text-[#4ADE80]', 'border-[#16A34A]');
+    x.classList.add('text-[#A1A1AA]', 'border-[#292929]');
+  });
+  b.classList.add('active', 'text-[#4ADE80]', 'border-[#16A34A]');
+  b.classList.remove('text-[#A1A1AA]', 'border-[#292929]');
+  state.source = b.dataset.src;
+  state.page = 1;
   if (state.started && state.q) runSearch();
 }));
 
-// pagination
+// Pagination button listeners
 $('prev').addEventListener('click', () => { if (state.page > 1) { state.page--; runSearch(); } });
 $('next').addEventListener('click', () => { state.page++; runSearch(); });
-
-// extra component styles
-const st = document.createElement('style');
-st.textContent = `
- .chip { font-size:12px; padding:5px 13px; border-radius:9999px; background:rgb(229 231 235); color:rgb(31 41 55) }
- html.dark .chip { background:rgb(30 41 59); color:rgb(226 232 240) } .chip:hover { opacity:.85 }
- .tagchip { background:rgb(238 242 255); color:rgb(79 70 229); padding:1px 7px; border-radius:9999px } 
- html.dark .tagchip { background:rgb(49 46 129/.35); color:rgb(165 180 252) }
- .src-btn { padding:3px 10px; border-radius:9999px; color:rgb(107 114 128) } html.dark .src-btn { color:rgb(148 163 184) }
- .src-btn:hover,.src-btn.active { background:rgb(79 70 229); color:#fff }
- .pg-btn { color:rgb(79 70 229); font-size:13px; padding:6px 12px; border-radius:8px } .pg-btn:hover:not(:disabled){background:rgb(79 70 229/.1)}
- .pg-btn:disabled { opacity:.35; cursor:not-allowed }
-`;
-document.head.appendChild(st);
 </script>
 </body>
 </html>
