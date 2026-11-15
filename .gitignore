@@ -4,3 +4,5 @@ __pycache__/
 crawl/cache/
 crawl/logs/
 .env
+*.sql.gz
+*.dump
