@@ -2,6 +2,7 @@
 import difflib
 import os
 import re
+from typing import Annotated
 
 from dotenv import load_dotenv
 from fastapi import FastAPI, HTTPException, Query
@@ -16,11 +17,11 @@ if not DATABASE_URL:
     raise RuntimeError("DATABASE_URL is not set")
 
 # ts_rank_cd with norm 16 (1+ln unique words) normalises across Wikipedia's
-# long bodies vs Stack Overflow's short ones; boosted above baseline 1 by
-# ln(1 + score) so community-vetted SO answers win near-ties without
+# long bodies vs Stack Overflow's short ones; boosted gently above baseline 1 by
+# 0.15 * ln(1 + score) so community-vetted SO answers win near-ties without
 # drowning encyclopaedic results.
 def rank_sql(qnode="q"):
-    return f"ts_rank_cd(d.search_vec, {qnode}, 16) * (1 + ln(1 + least(greatest(d.score, 0), 500)::numeric))"
+    return f"ts_rank_cd(d.search_vec, {qnode}, 16) * (1 + 0.15 * ln(1 + least(greatest(d.score, 0), 500)::numeric))"
 
 CONTENT_ISO_WIKI = 12000
 CONTENT_CAP_SO_Q = 8000
@@ -283,11 +284,11 @@ def clamp_md(text: str, cap: int = CONTENT_ISO_WIKI) -> str:
 
 @app.get("/search")
 def search(
-    q: str = Query(..., min_length=1, max_length=300),
-    source: str | None = Query(None, description="wikipedia | stackoverflow"),
-    tag: str | None = Query(None, max_length=50),
-    page: int = Query(1, ge=1, le=50),
-    page_size: int = Query(PAGE_SIZE, ge=1, le=20),
+    q: Annotated[str, Query(min_length=1, max_length=300)],
+    source: Annotated[str | None, Query(description="wikipedia | stackoverflow")] = None,
+    tag: Annotated[str | None, Query(max_length=50)] = None,
+    page: Annotated[int, Query(ge=1, le=50)] = 1,
+    page_size: Annotated[int, Query(ge=1, le=20)] = PAGE_SIZE,
 ):
     qs = q.strip()
     if not qs:
@@ -368,40 +369,85 @@ def search(
                 if k in seen_picks:
                     continue
                 seen_picks.add(k)
+                best_c = 0
                 for key in candidate_keys:
                     c = title_match_class(r["title"], key)
-                    if c:
-                        pref = 1 if (preferred and r["source"] == preferred) else 0
-                        # shorter (more general) titles rank higher in ties
-                        scored.append((c, pref, len(r["title"]), r))
+                    if c == 1:
+                        best_c = 1
                         break
+                    elif c and (best_c == 0 or c < best_c):
+                        best_c = c
+                if best_c:
+                    pref = 1 if (preferred and r["source"] == preferred) else 0
+                    # best_c: 1=exact, 2=starts with, 3=contains.
+                    # pref: 1=preferred source, 0=other.
+                    # len(r["title"]): shorter/more general titles rank higher in ties.
+                    # rank: text relevance rank as final tiebreaker.
+                    scored.append((best_c, pref, len(r["title"]), r.get("rank", 0), r))
             if scored:
-                scored.sort(key=lambda x: (-x[0], -x[1], x[2]))
-                return scored[0][3]
-            return None
+                # 1. c ascending: Exact (1) < StartsWith (2) < Contains (3)
+                # 2. -pref: Preferred source (-1) < Non-preferred (0)
+                # 3. len(title): Shorter titles first
+                # 4. -rank: Higher text rank first
+                scored.sort(key=lambda x: (x[0], -x[1], x[2], -x[3]))
+                return scored[0][4], scored[0][0]
+            return None, 0
 
         best_pick = None
+        best_class = 0
         if source:  # explicit filter overrides everything
-            best_pick = best_from(rows) or (rows[0] if rows else None)
+            best_pick, best_class = best_from(rows)
+            if best_pick is None and rows:
+                best_pick, best_class = rows[0], 0
         else:
-            best_pick = best_from(rows[:20])
-            if best_pick is None and preferred:
-                # no title match in the top rows: query the preferred source
-                # directly so conceptual queries get an encyclopaedic answer.
-                # Only accept when the match is truly relevant (Wikipedia docs
-                # carry no score boost, so a near-zero rank is a garbage match).
-                floor = 0.05 if preferred == "wikipedia" else 0.0
+            best_pick, best_class = best_from(rows[:20])
+            # For conceptual searches (preferred == "wikipedia"), trigger Wikipedia fallback
+            # if combined results lack an exact title match (best_class != 1 or best_pick is from SO),
+            # ensuring conceptual queries get authoritative encyclopedic answers.
+            need_wiki_fallback = (
+                preferred == "wikipedia" and (
+                    best_pick is None or
+                    best_class > 1 or
+                    best_pick["source"] != "wikipedia"
+                )
+            )
+            if need_wiki_fallback:
+                floor = 0.05
+                for subj in [qs] + subjects:
+                    prows, ptotal = fetch_ranked(cur, subj, subj, "wikipedia", tag, 25)
+                    total = max(total, ptotal)
+                    w_pick, w_class = best_from(prows[:8])
+                    if w_pick is not None:
+                        # Accept Wikipedia match if exact (1), or if better specificity than current pick
+                        if w_class == 1 or (best_pick is None) or (w_class < best_class):
+                            best_pick, best_class = w_pick, w_class
+                            break
+                    else:
+                        for r in prows[:5]:
+                            if (r["body"] or r["answer_body"]) and r["rank"] >= floor:
+                                if best_pick is None or best_class > 2:
+                                    best_pick, best_class = r, 0
+                                break
+                    if best_pick is not None and best_class == 1 and best_pick["source"] == "wikipedia":
+                        break
+            elif best_pick is None and preferred:
+                # Fallback for other preferred sources (e.g. stackoverflow)
+                floor = 0.0
                 for subj in [qs] + subjects:
                     prows, ptotal = fetch_ranked(cur, subj, subj, preferred, tag, 25)
                     total = max(total, ptotal)
-                    best_pick = best_from(prows[:8])
-                    if best_pick is None:
+                    p_pick, p_class = best_from(prows[:8])
+                    if p_pick is not None:
+                        best_pick, best_class = p_pick, p_class
+                        break
+                    else:
                         for r in prows[:5]:
                             if (r["body"] or r["answer_body"]) and r["rank"] >= floor:
-                                best_pick = r
+                                best_pick, best_class = r, 0
                                 break
                     if best_pick is not None:
                         break
+
             if best_pick is None and rows:
                 best_pick = next((r for r in rows if r["body"] or r["answer_body"]), rows[0])
 
