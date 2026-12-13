@@ -31,17 +31,41 @@ PAGE_SIZE = 10
 
 WIKI_HINTS = (
     "what is", "what are", "what was", "explain", "definition", "define",
-    "difference between", "differences between", " vs", "versus",
+    "difference between", "differences between", "vs", "versus",
     "comparison", "compare", "meaning of", "history of", "overview",
 )
 SO_HINTS = (
     "how to", "how do", "how can", "how does", "why does", "why do",
     "why is", "in python", "in java", "in c++", "in sql",
     "error", "exception", "traceback", "fix", "debug", "install",
-    "convert", "reverse", "sort ", "parse", "split ", "command",
+    "convert", "reverse", "sort a", "sort an", "sort the", "sort by",
+    "parse", "split a", "split string", "command",
     "best way", "faster", "performance",
 )
 CODEISH = re.compile(r"[(){}\[\];=<>]|import |def |return |::|->|&&|\|\|")
+
+WIKI_HINT_PATTERNS = [re.compile(rf"(?<!\w){re.escape(h)}(?!\w)") for h in WIKI_HINTS]
+SO_HINT_PATTERNS = [re.compile(rf"(?<!\w){re.escape(h)}(?!\w)") for h in SO_HINTS]
+
+ALIAS_MAP: dict[str, str] = {
+    "dijkstra": "Dijkstra's algorithm",
+    "dijkstra algorithm": "Dijkstra's algorithm",
+    "dijkstras algorithm": "Dijkstra's algorithm",
+    "tcp": "Transmission Control Protocol",
+    "bfs": "Breadth-first search",
+    "dfs": "Depth-first search",
+    "bst": "Binary search tree",
+    "os": "Operating system",
+    "oop": "Object-oriented programming",
+    "dns": "Domain Name System",
+    "udp": "User Datagram Protocol",
+    "cpu": "Central processing unit",
+    "dp": "Dynamic programming",
+    "big o": "Big O notation",
+    "aes": "Advanced Encryption Standard",
+    "hash map": "Hash table",
+    "hashmap": "Hash table",
+}
 
 
 def rank_expr(alias="d"):
@@ -50,21 +74,41 @@ def rank_expr(alias="d"):
 
 def classify(q: str) -> str | None:
     """Return preferred source for best_answer, or None for neutral queries."""
-    ql = " " + re.sub(r"\s+", " ", q.strip().lower()) + " "
-    if any(CODEISH.search(ql) for _ in [0]):
+    ql = re.sub(r"\s+", " ", q.strip().lower())
+    if CODEISH.search(ql):
         return "stackoverflow"
-    for h in SO_HINTS:
-        if h in ql:
-            return "stackoverflow"
-    for h in WIKI_HINTS:
-        if h in ql:
-            return "wikipedia"
+    if any(p.search(ql) for p in SO_HINT_PATTERNS):
+        return "stackoverflow"
+    if any(p.search(ql) for p in WIKI_HINT_PATTERNS):
+        return "wikipedia"
     # Neither code-like nor an explicit question: treat as a concept lookup
     # (encyclopaedic answer), with graceful fallback in /search.
     return "wikipedia"
 
 
-# --- core-subject extraction & title-match preference for best_answer --------
+# --- normalization, alias expansion & title-match preference ----------------
+
+def normalize_query(s: str) -> str:
+    """Normalize case, hyphens/dashes/underscores, and trailing punctuation."""
+    t = re.sub(r"[\?!,.]+$", "", (s or "").strip().lower())
+    t = re.sub(r"[-–—_]+", " ", t)
+    return re.sub(r"\s+", " ", t).strip()
+
+
+def normalize_title(s: str) -> str:
+    """Normalize a document title, stripping any trailing bracketed suffix."""
+    base = re.sub(r"\s*\([^()]*\)\s*$", "", (s or "").strip())
+    return normalize_query(base)
+
+
+def expand_aliases(keys: list[str]) -> list[str]:
+    """Return canonical alias targets for any matching normalized query keys."""
+    targets: list[str] = []
+    for k in keys:
+        target = ALIAS_MAP.get(normalize_query(k))
+        if target and target not in targets:
+            targets.append(target)
+    return targets
 
 FILLER_START = [
     "what is", "what are", "what was", "what were", "what's", "whats",
@@ -94,26 +138,50 @@ def core_subjects(qs: str) -> list[str]:
     return segs[:3]
 
 
+TITLE_STOPWORDS = frozenset({
+    "a", "an", "the", "in", "on", "of", "to", "for", "with", "by", "from",
+    "is", "are", "how", "do", "does", "what", "why", "if", "and", "or",
+})
+
+HOWTO_NOISE = frozenset({
+    "how", "to", "do", "does", "did", "i", "can", "could", "should", "would",
+    "the", "a", "an", "in", "on", "of", "for", "with", "by", "from", "if",
+    "is", "are", "was", "were", "resolve", "fix", "solve", "error", "issue",
+    "problem", "using", "use", "get", "make",
+})
+
+
 def title_match_class(title: str, key: str) -> int:
-    """1 = exact (title or Title (disambiguation)), 2 = starts with,
-    3 = contains the key terms, 0 = no title match."""
-    t = title.strip().lower()
-    base = re.sub(r"\s*\([^()]*\)\s*$", "", t).strip()
-    key = key.strip().lower()
-    if not key or not base:
+    """1 = normalized exact match (ignoring case, hyphens, and trailing
+    bracketed suffixes), 2 = starts with, 3 = contains all content tokens,
+    0 = no title match."""
+    raw_nt = normalize_query(title)
+    nt = normalize_title(title)
+    nk = normalize_query(key)
+    if not nk or not nt:
         return 0
-    if t == key or base == key:
+    if raw_nt == nk or nt == nk:
         return 1
-    # "Title (disambiguation)" variants like "Python (programming language)"
-    if re.search(rf"^{re.escape(key)}\s*[(\-–—:]", t):
-        return 1
-    if (base.startswith(key + " ") or base.startswith(key + ",")
-            or re.match(rf"^{re.escape(key)}\b", base)):
+    if (nt.startswith(nk + " ") or nt.startswith(nk + ":")
+            or nt.startswith(nk + ",") or re.match(rf"^{re.escape(nk)}\b", nt)):
         return 2
-    if key == " ".join(re.split(r"\s+", key)) and all(
-            re.search(rf"\b{re.escape(tok)}\b", base) for tok in key.split()):
+    toks = nk.split()
+    content_toks = [t for t in toks if t not in TITLE_STOPWORDS] or toks
+    if content_toks and all(re.search(rf"(?<!\w){re.escape(tok)}(?!\w)", nt) for tok in content_toks):
         return 3
     return 0
+
+
+def best_title_class(title: str, keys: list[str]) -> int:
+    """Return the strongest title_match_class across candidate keys (1 best, 0 none)."""
+    best_c = 0
+    for key in keys:
+        c = title_match_class(title, key)
+        if c == 1:
+            return 1
+        if c and (best_c == 0 or c < best_c):
+            best_c = c
+    return best_c
 
 
 app = FastAPI(title="CS Answer Engine", version="0.2")
@@ -196,6 +264,32 @@ LIMIT %(n)s
     cur.execute(sql, params)
     rows = cur.fetchall()
     return rows, (rows[0]["total"] if rows else 0)
+
+
+def fetch_exact_wiki_titles(cur, norm_keys: list[str], rank_q: str, tag=None):
+    """Separate query for Wikipedia articles whose normalized title (ignoring
+    case, hyphens, and trailing bracketed suffixes) exactly matches a key."""
+    clean_keys = [k for k in dict.fromkeys(norm_keys) if k]
+    if not clean_keys:
+        return []
+    params: dict = {"keys": clean_keys, "rank_q": rank_q}
+    tag_cond = ""
+    if tag:
+        tag_cond = " AND %(tag)s = ANY(d.tags)"
+        params["tag"] = tag.lower()
+    sql = f"""
+SELECT {BASE_COLS}
+       {rank_sql()} AS rank
+FROM documents d, websearch_to_tsquery('english', %(rank_q)s) q
+WHERE d.source = 'wikipedia'
+  AND trim(regexp_replace(
+          regexp_replace(lower(d.title), '\\s*\\([^()]*\\)\\s*$', ''),
+          '[-–—_]+', ' ', 'g'
+      )) = ANY(%(keys)s){tag_cond}
+ORDER BY rank DESC
+"""
+    cur.execute(sql, params)
+    return cur.fetchall()
 
 
 def fetch_trigram(cur, qs: str, source=None, tag=None, n=FETCH_N):
@@ -295,6 +389,22 @@ def search(
         raise HTTPException(status_code=400, detail="empty query")
 
     with get_conn() as conn, conn.cursor() as cur:
+        preferred = classify(qs)
+        subjects = core_subjects(qs)
+        alias_targets = expand_aliases([qs] + subjects)
+
+        candidate_keys: list[str] = []
+        for k in alias_targets + subjects:
+            if k and k not in candidate_keys:
+                candidate_keys.append(k)
+        for s in subjects:
+            if len(s) > 3 and not s.endswith("s"):
+                plural = s + "s"
+                if plural not in candidate_keys:
+                    candidate_keys.append(plural)
+        if qs.lower() not in candidate_keys:
+            candidate_keys.append(qs.lower())
+
         rows, total = fetch_ranked(cur, qs, qs, source, tag)
         mode = "and"
         # OR expansion when AND is too strict
@@ -305,7 +415,7 @@ def search(
                 rows = rows + [r for r in orows if (r["source"], r["source_id"]) not in seen]
                 total = max(total, ototal)
                 mode = "or"
-                rows = rows[:page_size]
+                rows = rows[:page_size * page]
 
         # typo-corrected full-text (token-level edit correction)
         if len(rows) < 3:
@@ -329,6 +439,67 @@ def search(
                 mode = "trigram"
                 rows = rows[:page_size * page]
 
+        # For "how to" / error queries, strict AND on filler words like "resolve"
+        # or "error" can leave almost no SO hits while matching huge Wikipedia
+        # articles at near-zero rank. Relax to core technical terms in SO.
+        if preferred == "stackoverflow" and source in (None, "stackoverflow"):
+            so_good = [
+                r for r in rows
+                if r["source"] == "stackoverflow" and float(r.get("rank") or 0) >= 0.001
+            ]
+            if len(so_good) < 5:
+                core_toks = [
+                    t for t in re.findall(r"[a-z0-9_+.#]+", qs.lower())
+                    if t not in HOWTO_NOISE
+                ]
+                if core_toks:
+                    core_q = " ".join(core_toks)
+                    by_key = {(r["source"], r["source_id"]): r for r in rows}
+                    if core_q != qs.lower():
+                        crows, ctotal = fetch_ranked(cur, core_q, core_q, "stackoverflow", tag, n=25)
+                        for r in crows:
+                            k = (r["source"], r["source_id"])
+                            if k not in by_key or float(r.get("rank") or 0) > float(by_key[k].get("rank") or 0):
+                                by_key[k] = r
+                        total = max(total, ctotal)
+                    so_good = [
+                        r for r in by_key.values()
+                        if r["source"] == "stackoverflow" and float(r.get("rank") or 0) >= 0.001
+                    ]
+                    if len(so_good) < 5 and len(core_toks) > 1:
+                        or_q = " or ".join(core_toks)
+                        orows, ototal = fetch_ranked(cur, or_q, or_q, "stackoverflow", tag, n=60)
+                        for r in orows:
+                            k = (r["source"], r["source_id"])
+                            if k not in by_key:
+                                by_key[k] = r
+                        total = max(total, ototal)
+                    rows = list(by_key.values())
+
+        # Alias full-text expansion so alias targets also bring relevant results
+        if alias_targets and preferred == "wikipedia":
+            for target in alias_targets:
+                arows, atotal = fetch_ranked(cur, target, target, source, tag, n=25)
+                if arows:
+                    seen = {(r["source"], r["source_id"]) for r in rows}
+                    rows = rows + [r for r in arows if (r["source"], r["source_id"]) not in seen]
+                    total = max(total, atotal)
+
+        # Always look up exact Wikipedia title matches separately so they are
+        # candidates even if their body/full-text rank is low.
+        if source in (None, "wikipedia"):
+            exact_keys = [normalize_query(k) for k in [qs] + subjects + alias_targets]
+            rank_q = " or ".join(dict.fromkeys([qs] + alias_targets))
+            exact_rows = fetch_exact_wiki_titles(cur, exact_keys, rank_q, tag)
+            if exact_rows:
+                by_key = {(r["source"], r["source_id"]): r for r in rows}
+                for er in exact_rows:
+                    k = (er["source"], er["source_id"])
+                    if k not in by_key or float(er.get("rank") or 0) > float(by_key[k].get("rank") or 0):
+                        by_key[k] = er
+                rows = list(by_key.values())
+                total = max(total, len(rows))
+
         # de-dup rows
         uniq = []
         seen = set()
@@ -339,121 +510,42 @@ def search(
                 uniq.append(r)
         rows = uniq
 
-        # --- best answer selection.
-        # (must run inside the connection block)
-        #
-        # Order of preference:
-        #   1. exact title match (also "Title (parenthetical)" forms)
-        #   2. title starting with the key terms
-        #   3. title containing all key terms
-        #   4. plain text rank (existing fallbacks)
-        # Ties break toward the classifier's preferred source, then toward
-        # shorter / more general titles. Filler words are stripped first so
-        # "what is a binary search tree" matches "Binary search tree".
-        preferred = classify(qs)
-        subjects = core_subjects(qs)
-        candidate_keys = []
-        for s in subjects:
-            for s2 in [s, s + "s"]:
-                if s2 not in candidate_keys:
-                    candidate_keys.append(s2)
-        candidate_keys.append(qs.lower())
-
-        def best_from(pool):
-            scored = []
-            seen_picks = set()
-            for r in pool:
-                if not (r["body"] or r["answer_body"]):
-                    continue
-                k = (r["source"], r["source_id"])
-                if k in seen_picks:
-                    continue
-                seen_picks.add(k)
-                best_c = 0
-                for key in candidate_keys:
-                    c = title_match_class(r["title"], key)
-                    if c == 1:
-                        best_c = 1
-                        break
-                    elif c and (best_c == 0 or c < best_c):
-                        best_c = c
-                if best_c:
-                    pref = 1 if (preferred and r["source"] == preferred) else 0
-                    # best_c: 1=exact, 2=starts with, 3=contains.
-                    # pref: 1=preferred source, 0=other.
-                    # len(r["title"]): shorter/more general titles rank higher in ties.
-                    # rank: text relevance rank as final tiebreaker.
-                    scored.append((best_c, pref, len(r["title"]), r.get("rank", 0), r))
-            if scored:
-                # 1. c ascending: Exact (1) < StartsWith (2) < Contains (3)
-                # 2. -pref: Preferred source (-1) < Non-preferred (0)
-                # 3. len(title): Shorter titles first
-                # 4. -rank: Higher text rank first
-                scored.sort(key=lambda x: (x[0], -x[1], x[2], -x[3]))
-                return scored[0][4], scored[0][0]
-            return None, 0
-
-        best_pick = None
-        best_class = 0
-        if source:  # explicit filter overrides everything
-            best_pick, best_class = best_from(rows)
-            if best_pick is None and rows:
-                best_pick, best_class = rows[0], 0
-        else:
-            best_pick, best_class = best_from(rows[:20])
-            # For conceptual searches (preferred == "wikipedia"), trigger Wikipedia fallback
-            # if combined results lack an exact title match (best_class != 1 or best_pick is from SO),
-            # ensuring conceptual queries get authoritative encyclopedic answers.
-            need_wiki_fallback = (
-                preferred == "wikipedia" and (
-                    best_pick is None or
-                    best_class > 1 or
-                    best_pick["source"] != "wikipedia"
-                )
+        # Re-rank candidates:
+        # - For topic/conceptual queries (preferred == "wikipedia"):
+        #   normalized exact title match > title starts-with > title contains > body rank.
+        #   Exact Wikipedia title matches beat Stack Overflow prefix matches.
+        # - For "how to" / error / code queries (preferred == "stackoverflow"):
+        #   keep Stack Overflow preferred, then title match class, then body rank.
+        def sort_key(r: dict):
+            c = best_title_class(r["title"], candidate_keys)
+            tier = c if c > 0 else 4
+            pref = 1 if (preferred and r["source"] == preferred) else 0
+            is_bracketed = (
+                1 if (r["source"] == "wikipedia" and re.search(r"\([^()]*\)\s*$", r["title"])) else 0
             )
-            if need_wiki_fallback:
-                floor = 0.05
-                for subj in [qs] + subjects:
-                    prows, ptotal = fetch_ranked(cur, subj, subj, "wikipedia", tag, 25)
-                    total = max(total, ptotal)
-                    w_pick, w_class = best_from(prows[:8])
-                    if w_pick is not None:
-                        # Accept Wikipedia match if exact (1), or if better specificity than current pick
-                        if w_class == 1 or (best_pick is None) or (w_class < best_class):
-                            best_pick, best_class = w_pick, w_class
-                            break
-                    else:
-                        for r in prows[:5]:
-                            if (r["body"] or r["answer_body"]) and r["rank"] >= floor:
-                                if best_pick is None or best_class > 2:
-                                    best_pick, best_class = r, 0
-                                break
-                    if best_pick is not None and best_class == 1 and best_pick["source"] == "wikipedia":
-                        break
-            elif best_pick is None and preferred:
-                # Fallback for other preferred sources (e.g. stackoverflow)
-                floor = 0.0
-                for subj in [qs] + subjects:
-                    prows, ptotal = fetch_ranked(cur, subj, subj, preferred, tag, 25)
-                    total = max(total, ptotal)
-                    p_pick, p_class = best_from(prows[:8])
-                    if p_pick is not None:
-                        best_pick, best_class = p_pick, p_class
-                        break
-                    else:
-                        for r in prows[:5]:
-                            if (r["body"] or r["answer_body"]) and r["rank"] >= floor:
-                                best_pick, best_class = r, 0
-                                break
-                    if best_pick is not None:
-                        break
+            text_rank = float(r.get("rank") or r.get("sim") or 0)
+            if preferred == "stackoverflow" and not source:
+                return (-pref, tier, -text_rank, len(r["title"]))
+            return (tier, -pref, is_bracketed, -text_rank, len(r["title"]))
 
-            if best_pick is None and rows:
-                best_pick = next((r for r in rows if r["body"] or r["answer_body"]), rows[0])
+        rows.sort(key=sort_key)
+
+        best_pick = next((r for r in rows if r["body"] or r["answer_body"]), None)
+
+        # Fallback if a preferred-source match wasn't found in the main pool
+        if best_pick is None and not source and preferred:
+            for subj in [qs] + alias_targets + subjects:
+                prows, ptotal = fetch_ranked(cur, subj, subj, preferred, tag, 25)
+                total = max(total, ptotal)
+                prows.sort(key=sort_key)
+                cand = next((r for r in prows if r["body"] or r["answer_body"]), None)
+                if cand is not None:
+                    best_pick = cand
+                    break
 
     if not rows or best_pick is None:
         return {"query": qs, "page": page, "page_size": page_size, "total": 0,
-                "best_answer": None, "results": []}
+                "best_answer": None, "related": [], "results": []}
 
     def render(r):
         return {
@@ -465,16 +557,31 @@ def search(
             "content": content_for(r),
         }
 
-    # --- "More results": drop the chosen doc, keep ranked order.
+    # --- "More results": drop only the chosen best_answer doc, keep ranked order.
     best_key = (best_pick["source"], best_pick["source_id"])
     results = [r for r in rows if (r["source"], r["source_id"]) != best_key]
 
-    # Make sure both sources appear in the top 5 when relevant.
+    # Collect title-matching variants (e.g. "Call stack", "Doubly linked list",
+    # "Double-ended queue") for the "Related" section without removing them
+    # from results.
+    related_rows = [
+        r for r in results
+        if r["source"] == "wikipedia" and best_title_class(r["title"], candidate_keys) > 0
+    ][:6]
+
+    # Make sure both sources appear in the top 5 for conceptual queries;
+    # for "how to" / error queries, only surface Wikipedia if it has a strong
+    # title match rather than forcing low-rank noise into top results.
     def ensure_mix(res):
         other = "stackoverflow" if best_pick["source"] == "wikipedia" else "wikipedia"
         if not any(r["source"] == other for r in res[:5]):
             for i, r in enumerate(res):
                 if 4 <= i < 15 and r["source"] == other:
+                    if preferred == "stackoverflow" and (
+                        best_title_class(r["title"], candidate_keys) == 0
+                        or float(r.get("rank") or 0) < 0.01
+                    ):
+                        continue
                     res.insert(2, res.pop(i))
                     break
         return res
@@ -493,6 +600,15 @@ def search(
         "page_size": page_size,
         "total": total - 1 if total else 0,
         "best_answer": render(best_pick),
+        "related": [
+            {
+                "source": r["source"],
+                "title": r["title"],
+                "url": r["url"],
+                "score": r["score"] or 0,
+            }
+            for r in related_rows
+        ],
         "results": [render(r) for r in page_rows],
     }
 

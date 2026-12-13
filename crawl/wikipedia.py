@@ -103,6 +103,9 @@ FOUNDATIONAL_ARTICLES = [
     # Algorithms & Data Structures
     "Algorithm",
     "Data structure",
+    "Stack (abstract data type)",
+    "Queue (abstract data type)",
+    "Linked list",
     "Binary search tree",
     "Hash table",
     "Graph (abstract data type)",
